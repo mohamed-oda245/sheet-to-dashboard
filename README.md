@@ -19,6 +19,10 @@ Three sample files are built in, each broken in the ways real exports are broken
 
 Then it draws the dashboard: the value by month, the value by category, a row count, a total, an average, and a before-and-after panel for cells filled, date formats and duplicate records. The cleaned CSV downloads from the page.
 
+## The audit page
+
+`audit/` is the same cleaning engine pointed at a different job. Drop a prospect's file and it writes the one-page audit you can send them: the issues it found with counts, what the numbers already say, the questions that decide the work, and what the deliverable would be. Print or save it as PDF, or copy the text. It refuses to claim a month-on-month change when the last month is only partly covered, and says so instead.
+
 ## What it does not do
 
 It is not a data warehouse and it does not guess at meaning. Column types are inferred from the values, so a column that is 40% dates will be treated as text. It fills blanks with the median rather than dropping the row, which is a choice you can disagree with; the log tells you how many it filled so you can check.

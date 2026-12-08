@@ -45,29 +45,6 @@
   svg text{fill:var(--dim);font-size:11px;font-family:inherit}
   svg .axis{stroke:var(--line)}
   .note{color:var(--dim);font-size:13px;margin-top:10px}
-  .grid>*{min-width:0}
-  @media (max-width:700px){
-    .wrap{padding:24px 14px 56px}
-    h1{font-size:24px}
-    .sub{margin-bottom:20px}
-    .drop{padding:18px 12px}
-    .grid{grid-template-columns:1fr;gap:14px}
-    .kpis{grid-template-columns:1fr 1fr;gap:10px}
-    .kpi{padding:12px}
-    .kpi .v{font-size:19px}
-    .card{padding:14px}
-    ul.log li{font-size:13px;gap:8px}
-    ul.log .n{min-width:32px}
-    .qrow{grid-template-columns:minmax(60px,88px) 1fr 42px;gap:8px;font-size:12px}
-    .scroll{max-height:none}
-    table{font-size:12px}
-    th,td{padding:6px 5px;white-space:normal;overflow-wrap:break-word}
-    .foot{font-size:12px}
-  }
-  @media (max-width:420px){
-    th,td{padding:5px 4px;font-size:11px}
-    .qrow{grid-template-columns:minmax(52px,74px) 1fr 38px}
-  }
 </style>
 </head>
 <body>
@@ -117,7 +94,7 @@
     </div>
   </div>
 
-  <p class="foot">Every number on this page is computed from the file you loaded. Nothing is estimated, and nothing leaves the tab.</p>
+  <p class="foot">Every number on this page is computed from the file you loaded. Nothing is estimated, and nothing leaves the tab. If you want the written version to send a client, the <a href="audit/" style="color:#5cc8a1">one-page audit</a> runs on the same engine.</p>
 </div>
 
 <script>

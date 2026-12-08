@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data audit</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#151a21; --line:#232b36; --ink:#e8edf3; --dim:#93a0af;
+    --accent:#5cc8a1; --warn:#e0a458; --bad:#e06c6c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:900px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:28px;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--dim);margin:0 0 26px;max-width:64ch}
+  .drop{border:1px dashed var(--line);border-radius:14px;padding:26px;text-align:center;background:var(--panel)}
+  .drop.hot{border-color:var(--accent)}
+  .drop p{margin:0 0 14px;color:var(--dim)}
+  .btn{display:inline-block;border:1px solid var(--line);background:#1b222b;color:var(--ink);padding:9px 14px;border-radius:9px;cursor:pointer;font-size:14px;margin:4px 6px 0 0}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#0b1310;border-color:var(--accent);font-weight:600}
+  input[type=file]{display:none}
+  input[type=text]{background:#0f141a;border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 11px;font-size:14px;width:260px}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0 0}
+  #audit{background:#fff;color:#14181d;border-radius:14px;padding:34px 38px;margin-top:20px;line-height:1.6}
+  #audit h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:#68727d;margin:26px 0 10px;font-weight:700}
+  #audit h2:first-of-type{margin-top:0}
+  #audit .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #14181d;padding-bottom:14px;margin-bottom:8px;gap:20px}
+  #audit .head .who{font-size:22px;font-weight:700;letter-spacing:-.01em}
+  #audit .head .meta{font-size:13px;color:#68727d;text-align:right;white-space:nowrap}
+  #audit .lede{font-size:15px;color:#2b333c;margin:14px 0 0}
+  #audit ol,#audit ul{margin:0;padding-left:20px}
+  #audit li{margin:7px 0}
+  #audit .n{font-variant-numeric:tabular-nums;font-weight:700}
+  #audit .flag{color:#a33a3a;font-weight:700}
+  #audit .ok{color:#1f7a52;font-weight:700}
+  #audit .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:8px 0 0}
+  #audit .kpi{border:1px solid #dde3e9;border-radius:10px;padding:12px}
+  #audit .kpi .v{font-size:19px;font-weight:700}
+  #audit .kpi .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#68727d}
+  #audit .foot{margin-top:26px;border-top:1px solid #dde3e9;padding-top:12px;font-size:12px;color:#68727d}
+  .hide{display:none}
+  @media print{
+    body{background:#fff}
+    .wrap{padding:0;max-width:none}
+    h1,.sub,.drop,.bar,.footnote{display:none!important}
+    #audit{margin:0;padding:0;border-radius:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Data audit</h1>
+  <p class="sub">Drop a client's spreadsheet. This reads it the way an analyst would on the first pass and writes the one-page audit you send back: what is wrong with the file, what the numbers already say, and the questions that decide the work. Nothing is uploaded and no key is needed.</p>
+
+  <div class="drop" id="drop">
+    <p>CSV only. Three broken samples are built in if you want to see the shape of the output.</p>
+    <button class="btn primary" id="pick">Choose a CSV</button>
+    <button class="btn" data-sample="clinic">Clinic appointments</button>
+    <button class="btn" data-sample="ads">Ad spend</button>
+    <button class="btn" data-sample="shop">Shop orders</button>
+    <input type="file" id="file" accept=".csv,text/csv">
+  </div>
+
+  <div class="bar hide" id="bar">
+    <input type="text" id="client" placeholder="Prepared for (optional)">
+    <button class="btn primary" id="print">Print or save as PDF</button>
+    <button class="btn" id="copy">Copy the text</button>
+  </div>
+
+  <div id="audit" class="hide"></div>
+
+  <p class="footnote" style="color:#93a0af;font-size:13px;margin-top:22px">Every figure in the audit is computed from the file you loaded. Nothing is estimated.</p>
+</div>
+
+<script>
+/* Same cleaning rules as the sheet-to-dashboard demo. Kept in one file so the audit works offline. */
+const SAMPLES = {
+  clinic: {name:"clinic_appointments.csv", csv:`date,patient,service,price,branch
+2026-11-03,Ahmed Sami,Filling,350,Zamalek
+03/11/2026,Sara Mostafa,cleaning,450,Zamalek
+3 Nov 2026,Ahmed Sami,Filling,350,Zamalek
+2026-11-07 ,Omar Hany,Root canal,"EGP 1,200",Mohandessin
+25/11/2026,Nour Adel,FILLING,380,zamalek 
+2026-11-12,Laila Fouad,Cleaning,,Zamalek
+12/11/2026,Ahmed Sami,Filling,350,Zamalek
+2026-11-15,Hassan Ali,Whitening,"EGP 2,400",Mohandessin
+15/11/2026,Mona Tarek,cleaning,470,
+2026-11-19,Yara Nabil,Root canal,"1,150",Zamalek
+19/11/2026,Omar Hany,Root canal,"EGP 1,200",Mohandessin
+2026-11-23,Sara Mostafa,Cleaning,460,Zamalek
+23/11/2026,Ahmed Sami,filling,360,Zamalek
+2026-11-27,Nour Adel,Whitening,"EGP 2,350",zamalek
+27/11/2026,Laila Fouad,cleaning,480,Mohandessin
+2026-12-01,Hassan Ali,Root canal,"EGP 1,250",Zamalek
+01/12/2026,Mona Tarek,Filling,390,Zamalek
+2026-12-04,Yara Nabil,cleaning,500,Mohandessin`},
+  ads: {name:"ad_spend.csv", csv:`day,channel,spend,clicks,orders
+2026-10-01,Meta,"$1,240.50",312,18
+01/10/2026,google,980,201,11
+2026-10-08,Google,"$1,010.00",220,13
+01/10/2026,Meta,"$1,240.50",312,18
+2026-10-15,tiktok,640,180,6
+15/10/2026,TikTok,"$690.25",195,7
+2026-10-22,Meta,"$1,380.00",340,21
+2026-10-29,google,"$1,120.75",245,15
+2026-11-05,TikTok,720,,5
+05/11/2026,Meta,"$1,460.00",361,23
+2026-11-12,Google,"$1,050.50",233,14
+2026-11-19,tiktok,"$780.00",210,8
+19/11/2026,Meta,"$1,520.25",372,24
+2026-11-26,google,"$1,090.00",238,15
+2026-12-03,Meta,"$1,610.00",390,26
+2026-12-03,TikTok,"$820.50",228,9`},
+  shop: {name:"shop_orders.csv", csv:`order_date,customer,city,total,items
+2026-09-02,Mostafa Kamal,Cairo,"1,450",3
+02/09/2026,Salma Adel,Alexandria,"£820",2
+02/09/2026,Mostafa Kamal,Cairo,"£1,450",3
+2026-09-09,karim nabil,cairo,"£980",2
+2026-09-16,Dina Farouk,Giza,,1
+16/09/2026,Salma Adel,Alexandria,760,2
+2026-09-23,Karim Nabil,Cairo,"1,120",3
+30/09/2026,Heba Samir,giza,540,1
+2026-09-30,Dina Farouk,Giza,"1,260",4
+2026-10-07,Mostafa Kamal,Cairo,"1,380",3
+2026-10-14,Salma Adel,Alexandria,910,2
+2026-10-21,Heba Samir,Giza,"1,050",2
+2026-10-28,Karim Nabil,Cairo,"1,240",3
+2026-11-04,Dina Farouk,Giza,"1,320",4
+2026-11-11,Mostafa Kamal,Cairo,"1,510",3
+2026-11-18,Salma Adel,,880,2`}
+};
+
+function parseCSV(text){
+  const rows=[]; let row=[], cell="", q=false;
+  text = text.replace(/\r\n/g,"\n").replace(/\r/g,"\n").trim();
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){cell+='"';i++;} else q=false; } else cell+=c; }
+    else {
+      if(c==='"') q=true;
+      else if(c===','){ row.push(cell); cell=""; }
+      else if(c==='\n'){ row.push(cell); rows.push(row); row=[]; cell=""; }
+      else cell+=c;
+    }
+  }
+  row.push(cell); rows.push(row);
+  return rows;
+}
+const MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const p2=n=>String(n).padStart(2,"0");
+function parseDate(raw, slash){
+  const s=String(raw).trim(); let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return {iso:`${m[1]}-${p2(m[2])}-${p2(m[3])}`, fmt:"YYYY-MM-DD"};
+  if((m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))){
+    const a=+m[1], b=+m[2];
+    const dd = slash==="MM/DD/YYYY" ? b : a, mm = slash==="MM/DD/YYYY" ? a : b;
+    return {iso:`${m[3]}-${p2(mm)}-${p2(dd)}`, fmt: slash==="MM/DD/YYYY" ? "MM/DD/YYYY" : "DD/MM/YYYY"};
+  }
+  if((m=s.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/))){
+    const mm=MONTHS[m[2].slice(0,3).toLowerCase()];
+    if(mm) return {iso:`${m[3]}-${p2(mm)}-${p2(m[1])}`, fmt:"D Mon YYYY"};
+  }
+  return null;
+}
+function parseNumber(raw){
+  const s=String(raw).trim(); if(!s) return null;
+  let t=s.replace(/[£$€]|EGP|USD|GBP/gi,"").replace(/,/g,"").trim();
+  let neg=false;
+  if(/^\(.*\)$/.test(t)){ neg=true; t=t.slice(1,-1); }
+  if(!/^-?\d*\.?\d+$/.test(t)) return null;
+  const v=parseFloat(t); if(isNaN(v)) return null;
+  return {value: neg?-v:v, converted: /[£$€,]|EGP|USD|GBP|\(/i.test(s)};
+}
+const median=a=>{ const s=[...a].sort((x,y)=>x-y); const n=s.length; return n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2; };
+const round=n=>Math.round(n*100)/100;
+const fmt=n=>Math.abs(n)>=1000?Math.round(n).toLocaleString("en-US"):String(Math.round(n*100)/100);
+
+function audit(headers, rows){
+  const norm=headers.map(h=>String(h).trim().toLowerCase().replace(/\s+/g,"_"));
+  const n=norm.length;
+  const rawRows=rows.length;
+  const findings=[];
+
+  let trimmed=0;
+  const work=rows.map(r=>r.map(c=>{ const s=String(c??""); const t=s.trim(); if(t!==s) trimmed++; return t; }));
+  const noEmpty=work.filter(r=>r.some(c=>String(c).trim()!==""));
+  const emptyRows=work.length-noEmpty.length;
+
+  const seen0=new Set(), pre=[];
+  for(const r of noEmpty){ const k=r.join("\u0001"); if(seen0.has(k)) continue; seen0.add(k); pre.push(r); }
+  const exactDupes=noEmpty.length-pre.length;
+
+  const cols=norm.map((_,i)=>pre.map(r=>r[i]??""));
+  const types=cols.map((c,i)=>{
+    const filled=c.filter(v=>String(v).trim()!=="");
+    const d=filled.filter(v=>parseDate(v,"DD/MM/YYYY")).length;
+    const nu=filled.filter(v=>parseNumber(v)).length;
+    if(filled.length && d/filled.length>=0.6) return "date";
+    if(filled.length && nu/filled.length>=0.6) return "number";
+    return "text";
+  });
+
+  const out=pre.map(r=>r.slice());
+  const dateInfo={formats:{}, slash:null, ambiguous:0, slashCount:0};
+  let numbersConverted=0, blanksNum=0, blanksText=0, variants=0;
+  const syms=new Set();
+  rows.forEach(r=>r.forEach(c=>{ const v=String(c??""); if(/\$/.test(v)) syms.add("USD"); else if(/£/.test(v)) syms.add("GBP"); else if(/€/.test(v)) syms.add("EUR"); else if(/EGP/i.test(v)) syms.add("EGP"); }));
+  const blankByCol=norm.map(()=>0), variantByCol=norm.map(()=>0);
+
+  cols.forEach((c,i)=>{
+    if(types[i]==="date"){
+      let firstBig=0, secondBig=0, ambiguous=0;
+      c.forEach(v=>{ const m=String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if(!m) return; if(+m[1]>12) firstBig++; else if(+m[2]>12) secondBig++; else ambiguous++; });
+      const slash = secondBig>firstBig ? "MM/DD/YYYY" : "DD/MM/YYYY";
+      dateInfo.slash=slash; dateInfo.ambiguous=ambiguous; dateInfo.slashCount=firstBig+secondBig+ambiguous;
+      c.forEach((v,j)=>{ const d=parseDate(v,slash); if(d){ dateInfo.formats[d.fmt]=(dateInfo.formats[d.fmt]||0)+1; out[j][i]=d.iso; } });
+    }
+    if(types[i]==="number"){
+      const vals=c.map(v=>parseNumber(v)).filter(Boolean);
+      const med=median(vals.map(v=>v.value));
+      numbersConverted+=vals.filter(v=>v.converted).length;
+      c.forEach((v,j)=>{
+        const p=parseNumber(v);
+        if(p) out[j][i]=String(p.value);
+        else if(String(v).trim()===""){ out[j][i]=String(round(med)); blanksNum++; blankByCol[i]++; }
+      });
+    }
+    if(types[i]==="text"){
+      const forms=new Map();
+      c.forEach(v=>{ const k=String(v).toLowerCase(); if(!forms.has(k)) forms.set(k,new Map()); const m=forms.get(k); m.set(v,(m.get(v)||0)+1); });
+      const canon=new Map();
+      forms.forEach((m,k)=>{ let best=null,bc=-1; m.forEach((cnt,v)=>{ if(cnt>bc){bc=cnt;best=v;} }); m.forEach((cnt,v)=>{ if(/^[A-Z]/.test(v)&&best&&/^[a-z]/.test(best)) best=v; }); canon.set(k,best); });
+      c.forEach((v,j)=>{
+        if(String(v).trim()===""){ out[j][i]="unknown"; blanksText++; blankByCol[i]++; return; }
+        const ca=canon.get(String(v).toLowerCase());
+        if(ca!==undefined && ca!==v){ out[j][i]=ca; variants++; variantByCol[i]++; }
+      });
+    }
+  });
+
+  const seen1=new Set(), finalRows=[];
+  for(const r of out){ const k=r.join("\u0001"); if(seen1.has(k)) continue; seen1.add(k); finalRows.push(r); }
+  const formatDupes=out.length-finalRows.length;
+  const cleanRows=finalRows.length;
+
+  const filled=(arr,i)=>arr.filter(r=>String(r[i]??"").trim()!=="").length;
+  const completeBefore=rows.reduce((a,r)=>a+r.filter(c=>String(c??"").trim()!=="").length,0)/(rawRows*n||1);
+  const completeAfter=finalRows.reduce((a,r)=>a+r.filter(c=>String(c??"").trim()!=="").length,0)/(cleanRows*n||1);
+
+  // findings, biggest first
+  if(exactDupes) findings.push({w:3, html:`<span class="n">${exactDupes}</span> row${exactDupes>1?"s are":" is"} an exact copy of another row.`});
+  if(formatDupes) findings.push({w:3, html:`<span class="n">${formatDupes}</span> ${formatDupes>1?"rows repeat":"row repeats"} a record already in the file, written in a different date or number format, so a plain duplicate check misses ${formatDupes>1?"them":"it"}.`});
+  const fmtList=Object.entries(dateInfo.formats).sort((a,b)=>b[1]-a[1]);
+  if(fmtList.length>1) findings.push({w:2, html:`Dates arrive in <span class="n">${fmtList.length}</span> formats: ${fmtList.map(([f,c])=>`${f} (${c})`).join(", ")}.`});
+  if(dateInfo.ambiguous) findings.push({w:2, html:`<span class="n">${dateInfo.ambiguous}</span> date${dateInfo.ambiguous>1?"s":""} could be read either way round. I read the column as ${dateInfo.slash} because the other rows settle it.`});
+  if(numbersConverted) findings.push({w:2, html:`<span class="n">${numbersConverted}</span> number${numbersConverted>1?"s":""} carry currency symbols, thousands separators or brackets, so a spreadsheet totals them as text until they are cleaned.`});
+  const blanksTotal=blanksNum+blanksText;
+  if(blanksTotal) findings.push({w:2, html:`<span class="n">${blanksTotal}</span> blank cell${blanksTotal>1?"s":""}: ${blanksNum} in number columns and ${blanksText} in text columns.`});
+  if(variants) findings.push({w:1, html:`<span class="n">${variants}</span> value${variants>1?"s":""} spell the same category differently, for example <em>Google</em> and <em>google</em>, which splits the totals.`});
+  if(trimmed) findings.push({w:1, html:`<span class="n">${trimmed}</span> cell${trimmed>1?"s":""} carry stray spaces at the edges.`});
+  if(emptyRows) findings.push({w:1, html:`<span class="n">${emptyRows}</span> completely empty row${emptyRows>1?"s":""}.`});
+
+  // what the numbers say
+  const dateIdx=types.indexOf("date");
+  const numIdx=types.findIndex((t,i)=>t==="number" && i!==dateIdx);
+  const catCandidates=types.map((t,i)=>({t,i})).filter(x=>x.t==="text" && x.i!==numIdx)
+    .map(x=>({...x, distinct:new Set(finalRows.map(r=>String(r[x.i]??""))).size}))
+    .sort((a,b)=>a.distinct-b.distinct);
+  const catPick=catCandidates.find(x=>x.distinct>=2 && x.distinct<=10) || catCandidates[0];
+  const catIdx=catPick?catPick.i:-1;
+  const stats=[];
+  const numName=numIdx>=0?norm[numIdx].replace(/_/g," "):null;
+  const nums=numIdx>=0?finalRows.map(r=>parseFloat(r[numIdx])).filter(v=>!isNaN(v)):[];
+  if(nums.length){
+    const total=nums.reduce((a,b)=>a+b,0);
+    stats.push(`<strong>${numName}</strong> totals <span class="n">${fmt(total)}</span> across ${nums.length} rows, averaging <span class="n">${fmt(total/nums.length)}</span>.`);
+  }
+  if(dateIdx>=0 && numIdx>=0){
+    const byMonth=new Map();
+    finalRows.forEach(r=>{ const d=r[dateIdx]; const v=parseFloat(r[numIdx]); if(!d||isNaN(v)) return; const k=d.slice(0,7); byMonth.set(k,(byMonth.get(k)||0)+v); });
+    const series=[...byMonth.entries()].sort();
+    const rowsPerMonth=new Map();
+    finalRows.forEach(r=>{ const d=r[dateIdx]; if(!d) return; const k=d.slice(0,7); rowsPerMonth.set(k,(rowsPerMonth.get(k)||0)+1); });
+    if(series.length>=2){
+      const first=series[0], last=series[series.length-1];
+      const best=series.reduce((a,b)=>b[1]>a[1]?b:a);
+      const firstN=rowsPerMonth.get(first[0])||0, lastN=rowsPerMonth.get(last[0])||0;
+      const counts=[...rowsPerMonth.values()].sort((a,b)=>a-b);
+      const medN=counts.length%2?counts[(counts.length-1)/2]:(counts[counts.length/2-1]+counts[counts.length/2])/2;
+      if(firstN>=medN*0.6 && lastN>=medN*0.6){
+        const pct=first[1]?((last[1]-first[1])/first[1]*100):0;
+        stats.push(`Between <span class="n">${first[0]}</span> and <span class="n">${last[0]}</span> it went ${pct>=0?"up":"down"} <span class="n">${Math.abs(Math.round(pct))}%</span>. The strongest month is <span class="n">${best[0]}</span> at <span class="n">${fmt(best[1])}</span>.`);
+      } else {
+        stats.push(`The strongest month is <span class="n">${best[0]}</span> at <span class="n">${fmt(best[1])}</span>. I am not comparing the last month with the first yet: <span class="n">${last[0]}</span> holds only ${pl(lastN,"row","rows")}, so any drop would be the calendar, not the business.`);
+      }
+    }
+    if(dateIdx>=0){
+      const dates=finalRows.map(r=>r[dateIdx]).filter(Boolean).sort();
+      if(dates.length) stats.push(`The file covers <span class="n">${dates[0]}</span> to <span class="n">${dates[dates.length-1]}</span>.`);
+    }
+  }
+  if(catIdx>=0 && numIdx>=0){
+    const byCat=new Map();
+    finalRows.forEach(r=>{ const k=r[catIdx]||"unknown"; const v=parseFloat(r[numIdx]); if(isNaN(v)) return; byCat.set(k,(byCat.get(k)||0)+v); });
+    const sorted=[...byCat.entries()].sort((a,b)=>b[1]-a[1]);
+    const total=sorted.reduce((a,b)=>a+b[1],0);
+    if(sorted.length && total>0) stats.push(`<strong>${norm[catIdx].replace(/_/g," ")}</strong> is led by <em>${sorted[0][0]}</em> at <span class="n">${Math.round(sorted[0][1]/total*100)}%</span> of the total, across ${sorted.length} ${sorted.length===1?"value":"values"}.`);
+  }
+
+  // questions that decide the work
+  const questions=[];
+  const blankCols=norm.map((h,i)=>({h,i,blanks:rows.map(r=>String(r[i]??"").trim()).filter(v=>v==="").length})).filter(x=>x.blanks>0).sort((a,b)=>b.blanks-a.blanks);
+  if(blankCols.length) questions.push(`When <strong>${blankCols[0].h.replace(/_/g," ")}</strong> is blank (${pl(blankCols[0].blanks,"row","rows")}), should the row be dropped, treated as zero, or left as unknown?`);
+  if(numbersConverted) questions.push(syms.size===1
+    ? `The ${numName||"value"} column carries ${[...syms][0]} symbols. Is every row in ${[...syms][0]}, and should it be stored as a plain number from here on?`
+    : `Which currency should the cleaned ${numName||"value"} column be in, and should it be stored as a plain number from here on?`);
+  if(dateInfo.ambiguous) questions.push(`Is the date column ${dateInfo.slash} throughout, or do some exports come from a system set to the other order?`);
+  if(variantByCol.some(v=>v>0)){
+    const worst=variantByCol.indexOf(Math.max(...variantByCol));
+    questions.push(`Are <strong>${norm[worst].replace(/_/g," ")}</strong> variants genuinely the same thing, or do some of them mean something different?`);
+  }
+  while(questions.length<2) questions.push(questions.length===0?"What decision should this dashboard support in the first month?":"Who updates this file, and how often does a new one arrive?");
+
+  return {norm, types, rawRows, cleanRows, findings, stats, questions,
+    quality:{completeBefore, completeAfter, dateFormats:fmtList.length, dateSlash:dateInfo.slash},
+    blanksTotal, variants, duplicates:exactDupes+formatDupes};
+}
+
+/* ---------- render ---------- */
+let lastText="";
+function render(fileName, res){
+  const today=new Date().toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});
+  const client=document.getElementById("client").value.trim();
+  const date=res.quality.dateFormats;
+  const bits=[];
+  if(res.duplicates) bits.push(`${pl(res.duplicates,"row is","rows are")} not a unique record`);
+  if(res.blanksTotal) bits.push(`${pl(res.blanksTotal,"cell is","cells are")} blank`);
+  const lede = res.findings.length
+    ? `The file has ${pl(res.findings.length,"issue","issues")} that change the numbers before anyone analyses them${bits.length?", and "+bits.join(", "):""}. Below is what I found, what the data already says, and what I need from you to finish the job.`
+    : `The file is in good shape. Nothing needed cleaning before the analysis, which is rare and worth saying. Below is what the data says and what I would do next.`;
+
+  const kpis=[
+    {k:"rows", v:fmt(res.cleanRows)},
+    {k:"columns", v:String(res.norm.length)},
+    {k:"cells complete", v:Math.round(res.quality.completeBefore*100)+"% → "+Math.round(res.quality.completeAfter*100)+"%"},
+    {k:"duplicate rows", v:fmt(res.duplicates)}
+  ];
+
+  const html=`
+    <div class="head">
+      <div>
+        <div class="who">Data audit${client?" for "+escapeHtml(client):""}</div>
+        <div style="font-size:13px;color:#68727d;margin-top:4px">${escapeHtml(fileName)} · ${today}</div>
+      </div>
+      <div class="meta">the5vs<br>the5vs.vercel.app</div>
+    </div>
+    <p class="lede">${lede}</p>
+    <div class="kpis">${kpis.map(k=>`<div class="kpi"><div class="v">${k.v}</div><div class="k">${k.k}</div></div>`).join("")}</div>
+
+    <h2>What is wrong with the file</h2>
+    <ol>${res.findings.map(f=>`<li>${f.html}</li>`).join("") || `<li>Nothing that affects the totals.</li>`}</ol>
+
+    <h2>What the numbers already say</h2>
+    <ul>${res.stats.map(s=>`<li>${s}</li>`).join("")}</ul>
+
+    <h2>What I need from you</h2>
+    <ol>${res.questions.slice(0,3).map(q=>`<li>${q}</li>`).join("")}</ol>
+
+    <h2>What I would deliver</h2>
+    <ul>
+      <li>A cleaned copy of this file with every change listed, so the numbers can be checked line by line.</li>
+      <li>One page of what the data says and what it cannot tell you yet.</li>
+      <li>A dashboard on the numbers you actually look at, so the same figures do not need rebuilding each month.</li>
+    </ul>
+    <div class="foot">Prepared by Mohamed Ouda · the5vs · the5vs@outlook.com · Every figure above is computed from the file, nothing is estimated.</div>`;
+  document.getElementById("audit").innerHTML=html;
+  document.getElementById("audit").classList.remove("hide");
+  document.getElementById("bar").classList.remove("hide");
+  lastText=document.getElementById("audit").innerText;
+}
+
+const pl=(n,one,many)=>`${n} ${n===1?one:many}`;
+const escapeHtml=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function run(name, text){
+  const rows=parseCSV(text);
+  if(rows.length<2){ alert("That file has no data rows."); return; }
+  render(name, audit(rows[0], rows.slice(1)));
+}
+
+document.getElementById("pick").addEventListener("click",()=>document.getElementById("file").click());
+document.getElementById("file").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>run(f.name,r.result); r.readAsText(f);
+});
+document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{
+  const s=SAMPLES[b.dataset.sample]; run(s.name,s.csv);
+}));
+document.getElementById("client").addEventListener("input",()=>{
+  const el=document.getElementById("audit").querySelector(".who");
+  if(el) el.textContent="Data audit"+(document.getElementById("client").value.trim()?" for "+document.getElementById("client").value.trim():"");
+});
+document.getElementById("print").addEventListener("click",()=>window.print());
+document.getElementById("copy").addEventListener("click",async()=>{
+  const btn=document.getElementById("copy");
+  try{ await navigator.clipboard.writeText(lastText); btn.textContent="Copied"; setTimeout(()=>btn.textContent="Copy the text",1600); }
+  catch(e){ btn.textContent="Select and copy manually"; }
+});
+["dragenter","dragover"].forEach(ev=>document.getElementById("drop").addEventListener(ev,e=>{e.preventDefault();e.currentTarget.classList.add("hot");}));
+["dragleave","drop"].forEach(ev=>document.getElementById("drop").addEventListener(ev,e=>{e.preventDefault();e.currentTarget.classList.remove("hot");}));
+document.getElementById("drop").addEventListener("drop",e=>{
+  const f=e.dataTransfer.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>run(f.name,r.result); r.readAsText(f);
+});
+
+const qs=new URLSearchParams(location.search);
+if(qs.get("sample") && SAMPLES[qs.get("sample")]){ const s=SAMPLES[qs.get("sample")]; run(s.name, s.csv); }
+if(location.search.includes("selftest")){
+  const out=[];
+  Object.entries(SAMPLES).forEach(([k,s])=>{
+    const rows=parseCSV(s.csv); const res=audit(rows[0], rows.slice(1));
+    out.push(`${k}: rows=${res.cleanRows} dupes=${res.duplicates} findings=${res.findings.length} stats=${res.stats.length} q=${res.questions.length}`);
+  });
+  const pre=document.createElement("pre"); pre.id="selftest"; pre.textContent=out.join("\n"); document.body.appendChild(pre);
+}
+</script>
+</body>
+</html>
