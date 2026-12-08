@@ -28,7 +28,7 @@
   #audit h2:first-of-type{margin-top:0}
   #audit .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #14181d;padding-bottom:14px;margin-bottom:8px;gap:20px}
   #audit .head .who{font-size:22px;font-weight:700;letter-spacing:-.01em}
-  #audit .head .meta{font-size:13px;color:#68727d;text-align:right;white-space:nowrap}
+  #audit .head .meta{font-size:12px;color:#68727d;text-align:right;white-space:nowrap;flex:0 0 auto;line-height:1.5}
   #audit .lede{font-size:15px;color:#2b333c;margin:14px 0 0}
   #audit ol,#audit ul{margin:0;padding-left:20px}
   #audit li{margin:7px 0}
@@ -354,7 +354,7 @@ function render(fileName, res){
         <div class="who">Data audit${client?" for "+escapeHtml(client):""}</div>
         <div style="font-size:13px;color:#68727d;margin-top:4px">${escapeHtml(fileName)} · ${today}</div>
       </div>
-      <div class="meta">the5vs<br>the5vs.vercel.app</div>
+      <div class="meta"><span style="white-space:nowrap">the5vs</span><br><span style="white-space:nowrap">the5vs@outlook.com</span></div>
     </div>
     <p class="lede">${lede}</p>
     <div class="kpis">${kpis.map(k=>`<div class="kpi"><div class="v">${k.v}</div><div class="k">${k.k}</div></div>`).join("")}</div>
