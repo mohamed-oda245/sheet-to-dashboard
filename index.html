@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet to dashboard</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#151a21; --line:#232b36; --ink:#e8edf3; --dim:#93a0af;
+    --accent:#5cc8a1; --accent2:#5b9bd5; --warn:#e0a458;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--dim);margin:0 0 28px;max-width:62ch}
+  .drop{border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;background:var(--panel);transition:border-color .15s}
+  .drop.hot{border-color:var(--accent)}
+  .drop p{margin:0 0 14px;color:var(--dim)}
+  .btn{display:inline-block;border:1px solid var(--line);background:#1b222b;color:var(--ink);padding:9px 14px;border-radius:9px;cursor:pointer;font-size:14px;margin:4px 6px 0 0}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#0b1310;border-color:var(--accent);font-weight:600}
+  input[type=file]{display:none}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 12px;font-weight:600}
+  ul.log{list-style:none;margin:0;padding:0}
+  ul.log li{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;display:flex;gap:10px;align-items:baseline}
+  ul.log li:last-child{border-bottom:0}
+  ul.log .n{color:var(--accent);font-variant-numeric:tabular-nums;min-width:44px;font-weight:600}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 0}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .kpi .v{font-size:22px;font-weight:600;letter-spacing:-.01em}
+  .kpi .k{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--dim);font-weight:600}
+  .scroll{overflow:auto;max-height:280px}
+  .bar{height:8px;background:#1f2833;border-radius:6px;overflow:hidden}
+  .bar span{display:block;height:100%;background:var(--accent)}
+  .bar.b2 span{background:var(--accent2)}
+  .qrow{display:grid;grid-template-columns:150px 1fr 60px;gap:10px;align-items:center;font-size:13px;margin:9px 0}
+  .foot{margin-top:26px;color:var(--dim);font-size:13px}
+  .hide{display:none}
+  svg text{fill:var(--dim);font-size:11px;font-family:inherit}
+  svg .axis{stroke:var(--line)}
+  .note{color:var(--dim);font-size:13px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sheet to dashboard</h1>
+  <p class="sub">Drop a messy spreadsheet. It cleans it, logs every change it made, then draws the dashboard. Runs in the browser, nothing is uploaded, no key needed.</p>
+
+  <div class="drop" id="drop">
+    <p>CSV in, cleaned CSV and a dashboard out. Three broken samples are included if you want to watch it work.</p>
+    <button class="btn primary" id="pick">Choose a CSV</button>
+    <button class="btn" data-sample="clinic">Clinic appointments</button>
+    <button class="btn" data-sample="ads">Ad spend</button>
+    <button class="btn" data-sample="shop">Shop orders</button>
+    <input type="file" id="file" accept=".csv,text/csv">
+  </div>
+
+  <div id="out" class="hide">
+    <div class="kpis" id="kpis"></div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>What it changed</h2>
+        <ul class="log" id="log"></ul>
+      </div>
+      <div class="card">
+        <h2>Data quality, before and after</h2>
+        <div id="quality"></div>
+        <p class="note" id="qnote"></p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2 id="chart1title">By month</h2>
+        <div id="chart1"></div>
+      </div>
+      <div class="card">
+        <h2 id="chart2title">By category</h2>
+        <div id="chart2"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <h2>Cleaned rows</h2>
+      <div class="scroll"><table id="table"></table></div>
+      <p style="margin-top:14px"><button class="btn primary" id="download">Download the cleaned CSV</button></p>
+    </div>
+  </div>
+
+  <p class="foot">Every number on this page is computed from the file you loaded. Nothing is estimated, and nothing leaves the tab.</p>
+</div>
+
+<script>
+/* ---------- samples: deliberately broken ---------- */
+const SAMPLES = {
+  clinic: {
+    name: "clinic_appointments.csv",
+    csv: `date,patient,service,price,branch
+2026-11-03,Ahmed Sami,Filling,350,Zamalek
+03/11/2026,Sara Mostafa,cleaning,450,Zamalek
+3 Nov 2026,Ahmed Sami,Filling,350,Zamalek
+2026-11-07 ,Omar Hany,Root canal,"EGP 1,200",Mohandessin
+25/11/2026,Nour Adel,FILLING,380,zamalek 
+2026-11-12,Laila Fouad,Cleaning,,Zamalek
+12/11/2026,Ahmed Sami,Filling,350,Zamalek
+2026-11-15,Hassan Ali,Whitening,"EGP 2,400",Mohandessin
+15/11/2026,Mona Tarek,cleaning,470,
+2026-11-19,Yara Nabil,Root canal,"1,150",Zamalek
+19/11/2026,Omar Hany,Root canal,"EGP 1,200",Mohandessin
+2026-11-23,Sara Mostafa,Cleaning,460,Zamalek
+23/11/2026,Ahmed Sami,filling,360,Zamalek
+2026-11-27,Nour Adel,Whitening,"EGP 2,350",zamalek
+27/11/2026,Laila Fouad,cleaning,480,Mohandessin
+2026-12-01,Hassan Ali,Root canal,"EGP 1,250",Zamalek
+01/12/2026,Mona Tarek,Filling,390,Zamalek
+2026-12-04,Yara Nabil,cleaning,500,Mohandessin`
+  },
+  ads: {
+    name: "ad_spend.csv",
+    csv: `day,channel,spend,clicks,orders
+2026-10-01,Meta,"$1,240.50",312,18
+01/10/2026,google,980,201,11
+2026-10-08,Google,"$1,010.00",220,13
+01/10/2026,Meta,"$1,240.50",312,18
+2026-10-15,tiktok,640,180,6
+15/10/2026,TikTok,"$690.25",195,7
+2026-10-22,Meta,"$1,380.00",340,21
+2026-10-29,google,"$1,120.75",245,15
+2026-11-05,TikTok,720,,5
+05/11/2026,Meta,"$1,460.00",361,23
+2026-11-12,Google,"$1,050.50",233,14
+2026-11-19,tiktok,"$780.00",210,8
+19/11/2026,Meta,"$1,520.25",372,24
+2026-11-26,google,"$1,090.00",238,15
+2026-12-03,Meta,"$1,610.00",390,26
+2026-12-03,TikTok,"$820.50",228,9`
+  },
+  shop: {
+    name: "shop_orders.csv",
+    csv: `order_date,customer,city,total,items
+2026-09-02,Mostafa Kamal,Cairo,"1,450",3
+02/09/2026,Salma Adel,Alexandria,"£820",2
+02/09/2026,Mostafa Kamal,Cairo,"£1,450",3
+2026-09-09,karim nabil,cairo,"£980",2
+2026-09-16,Dina Farouk,Giza,,1
+16/09/2026,Salma Adel,Alexandria,760,2
+2026-09-23,Karim Nabil,Cairo,"1,120",3
+2026-09-30,Heba Samir,giza,540,1
+30/09/2026,Dina Farouk,Giza,"1,260",4
+2026-10-07,Mostafa Kamal,Cairo,"1,380",3
+2026-10-14,Salma Adel,Alexandria,910,2
+2026-10-21,Heba Samir,Giza,"1,050",2
+2026-10-28,Karim Nabil,Cairo,"1,240",3
+2026-11-04,Dina Farouk,Giza,"1,320",4
+2026-11-11,Mostafa Kamal,Cairo,"1,510",3
+2026-11-18,Salma Adel,,880,2`
+  }
+};
+
+/* ---------- csv ---------- */
+function parseCSV(text){
+  const rows=[]; let row=[], cell="", q=false;
+  text = text.replace(/\r\n/g,"\n").replace(/\r/g,"\n").trim();
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){cell+='"';i++;} else q=false; }
+      else cell+=c;
+    } else {
+      if(c==='"') q=true;
+      else if(c===','){ row.push(cell); cell=""; }
+      else if(c==='\n'){ row.push(cell); rows.push(row); row=[]; cell=""; }
+      else cell+=c;
+    }
+  }
+  row.push(cell); rows.push(row);
+  return rows;
+}
+function toCSV(headers, rows){
+  const esc=v=>{ const s=(v==null?"":String(v)); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+  return [headers.map(esc).join(",")].concat(rows.map(r=>r.map(esc).join(","))).join("\n");
+}
+
+/* ---------- type sniffing and cleaning ---------- */
+const MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function parseDate(raw, slash){
+  const s=String(raw).trim();
+  let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return {iso:`${m[1]}-${p2(m[2])}-${p2(m[3])}`, fmt:"YYYY-MM-DD"};
+  if((m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))){
+    const a=+m[1], b=+m[2];
+    const dd = slash==="MM/DD/YYYY" ? b : a;
+    const mm = slash==="MM/DD/YYYY" ? a : b;
+    return {iso:`${m[3]}-${p2(mm)}-${p2(dd)}`, fmt: slash==="MM/DD/YYYY" ? "MM/DD/YYYY" : "DD/MM/YYYY"};
+  }
+  if((m=s.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/))){
+    const mm=MONTHS[m[2].slice(0,3).toLowerCase()];
+    if(mm) return {iso:`${m[3]}-${p2(mm)}-${p2(m[1])}`, fmt:"D Mon YYYY"};
+  }
+  return null;
+}
+const p2=n=>String(n).padStart(2,"0");
+function parseNumber(raw){
+  const s=String(raw).trim();
+  if(!s) return null;
+  let t=s.replace(/[£$€]|EGP|USD|GBP/gi,"").replace(/,/g,"").trim();
+  let neg=false;
+  if(/^\(.*\)$/.test(t)){ neg=true; t=t.slice(1,-1); }
+  if(!/^-?\d*\.?\d+$/.test(t)) return null;
+  const v=parseFloat(t);
+  if(isNaN(v)) return null;
+  return {value: neg? -v : v, converted: /[£$€,]|EGP|USD|GBP|\(/i.test(s)};
+}
+function median(a){ const s=[...a].sort((x,y)=>x-y); const n=s.length; return n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2; }
+
+function clean(headers, rows){
+  const log=[];
+  const rawCount=rows.length;
+
+  // 1. headers
+  const norm=headers.map(h=>String(h).trim().toLowerCase().replace(/\s+/g,"_"));
+  const headerChanges=norm.filter((h,i)=>h!==headers[i]).length;
+  if(headerChanges) log.push({n:headerChanges, text:`cleaned ${headerChanges} column name${headerChanges>1?"s":""}`});
+
+  // 2. trim text cells
+  let trimmed=0;
+  const work=rows.map(r=>r.map(c=>{ const s=String(c??""); const t=s.trim(); if(t!==s) trimmed++; return t; }));
+  if(trimmed) log.push({n:trimmed, text:`removed stray spaces from ${trimmed} cell${trimmed>1?"s":""}`});
+
+  // 3. empty rows
+  const noEmpty=work.filter(r=>r.some(c=>String(c).trim()!==""));
+  const emptyDropped=work.length-noEmpty.length;
+  if(emptyDropped) log.push({n:emptyDropped, text:`dropped ${emptyDropped} empty row${emptyDropped>1?"s":""}`});
+
+  // 4. exact duplicates, before anything is rewritten
+  const seen0=new Set(); const preDedupe=[];
+  for(const r of noEmpty){ const k=r.join("\u0001"); if(seen0.has(k)) continue; seen0.add(k); preDedupe.push(r); }
+  const exactDupes=noEmpty.length-preDedupe.length;
+  if(exactDupes) log.push({n:exactDupes, text:`removed ${exactDupes} exact duplicate row${exactDupes>1?"s":""}`});
+  const deduped=preDedupe;
+
+  // 5. per column
+  const cols=norm.map((_,i)=>deduped.map(r=>r[i]??""));
+  const types=cols.map((c,i)=>{
+    const filled=c.filter(v=>String(v).trim()!=="");
+    const d=filled.filter(v=>parseDate(v,"DD/MM/YYYY")).length;
+    const n=filled.filter(v=>parseNumber(v)).length;
+    if(filled.length && d/filled.length>=0.6) return "date";
+    if(filled.length && n/filled.length>=0.6) return "number";
+    return "text";
+  });
+
+  const dateFormats={}; let datesNormalised=0, datesFromOther=0;
+  let numbersConverted=0, blanksFilledNum=0, blanksFilledText=0, categoriesMerged=0;
+  const out=deduped.map(r=>r.slice());
+  cols.forEach((c,i)=>{
+    if(types[i]==="date"){
+      let firstBig=0, secondBig=0, ambiguous=0;
+      c.forEach(v=>{ const m=String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if(!m) return; if(+m[1]>12) firstBig++; else if(+m[2]>12) secondBig++; else ambiguous++; });
+      const slash = secondBig>firstBig ? "MM/DD/YYYY" : "DD/MM/YYYY";
+      if(firstBig||secondBig||ambiguous){
+        log.push({n:firstBig+secondBig+ambiguous, text:`read ${firstBig+secondBig+ambiguous} slash dates as ${slash}${ambiguous?", "+ambiguous+" of them ambiguous and following the column":" because "+Math.max(firstBig,secondBig)+" had a number above 12"}`});
+      }
+      c.forEach((v,j)=>{
+        const d=parseDate(v,slash);
+        if(d){ dateFormats[d.fmt]=(dateFormats[d.fmt]||0)+1; out[j][i]=d.iso; if(d.fmt!=="YYYY-MM-DD"){datesNormalised++;datesFromOther++;} }
+      });
+      if(datesFromOther) {}
+    }
+    if(types[i]==="number"){
+      const vals=c.map(v=>parseNumber(v)).filter(Boolean);
+      const med=median(vals.map(v=>v.value));
+      const convertedHere=vals.filter(v=>v.converted).length;
+      numbersConverted+=convertedHere;
+      c.forEach((v,j)=>{
+        const p=parseNumber(v);
+        if(p) out[j][i]=String(p.value);
+        else if(String(v).trim()===""){ out[j][i]=String(round(med)); blanksFilledNum++; }
+      });
+    }
+    if(types[i]==="text"){
+      const seenForms=new Map();
+      c.forEach(v=>{ const k=String(v).toLowerCase(); if(!seenForms.has(k)) seenForms.set(k,new Map()); const m=seenForms.get(k); m.set(v,(m.get(v)||0)+1); });
+      const canonical=new Map();
+      seenForms.forEach((forms,k)=>{
+        let best=null,bc=-1;
+        forms.forEach((n,v)=>{ if(n>bc){bc=n;best=v;} });
+        forms.forEach((n,v)=>{ if(/^[A-Z]/.test(v) && best && /^[a-z]/.test(best)) best=v; });
+        canonical.set(k,best);
+      });
+      let mergedHere=0;
+      c.forEach((v,j)=>{
+        if(String(v).trim()===""){ out[j][i]="unknown"; blanksFilledText++; return; }
+        const canon=canonical.get(String(v).toLowerCase());
+        if(canon!==undefined && canon!==v){ out[j][i]=canon; mergedHere++; }
+      });
+      if(mergedHere) categoriesMerged+=mergedHere;
+    }
+  });
+  // 5b. the same record written two ways only shows up once the values are normalised
+  const seen1=new Set(); const finalRows=[];
+  for(const r of out){ const k=r.join("\u0001"); if(seen1.has(k)) continue; seen1.add(k); finalRows.push(r); }
+  const formattingDupes=out.length-finalRows.length;
+  const uniqAfterNormalise=seen1.size;
+  const preDedupeLen=out.length;
+  if(formattingDupes) log.push({n:formattingDupes, text:`removed ${formattingDupes} row${formattingDupes>1?"s":""} that repeated a record already in the file in a different date or number format`});
+  out.length=0; finalRows.forEach(r=>out.push(r));
+  if(datesFromOther) log.push({n:datesFromOther, text:`rewrote ${datesFromOther} dates into YYYY-MM-DD (${Object.keys(dateFormats).filter(f=>f!=="YYYY-MM-DD").join(", ")})`});
+  if(numbersConverted) log.push({n:numbersConverted, text:`parsed ${numbersConverted} numbers that carried currency symbols, commas or brackets`});
+  if(blanksFilledNum) log.push({n:blanksFilledNum, text:`filled ${blanksFilledNum} blank number${blanksFilledNum>1?"s":""} with the column median`});
+  if(blanksFilledText) log.push({n:blanksFilledText, text:`filled ${blanksFilledText} blank text cell${blanksFilledText>1?"s":""} with "unknown"`});
+  if(categoriesMerged) log.push({n:categoriesMerged, text:`merged ${categoriesMerged} spelling variant${categoriesMerged>1?"s":""} of the same category`});
+
+  const complete=(arr, n)=>{ let cells=0, filled=0; arr.forEach(r=>{ for(let i=0;i<n;i++){ cells++; if(String(r[i]??"").trim()!=="") filled++; } }); return cells?filled/cells:0; };
+  const PHASES=[["cleaned",1],["removed stray",2],["dropped",3],["read ",4],["rewrote",5],["parsed",6],["exact duplicate",7],["repeated a record",8],["filled",9],["merged",10]];
+  log.sort((a,b)=>{ const pa=(PHASES.find(([k])=>a.text.startsWith(k))||[,99])[1]; const pb=(PHASES.find(([k])=>b.text.startsWith(k))||[,99])[1]; return pa-pb; });
+
+  const isoShare=(arr,idx)=>{ const vals=arr.map(r=>String(r[idx]??"").trim()).filter(v=>v!==""); if(!vals.length) return 1; return vals.filter(v=>/^\d{4}-\d{2}-\d{2}$/.test(v)).length/vals.length; };
+  const uniqShare=(arr)=>{ const s=new Set(arr.map(r=>r.join("\u0001"))); return arr.length? s.size/arr.length : 1; };
+  const quality={
+    before: complete(rows, headers.length),
+    after: complete(out, norm.length),
+    isoBefore: types.includes("date") ? isoShare(rows, types.indexOf("date")) : 1,
+    isoAfter: types.includes("date") ? isoShare(out, types.indexOf("date")) : 1,
+    uniqBefore: preDedupeLen? uniqAfterNormalise/preDedupeLen : 1,
+    uniqAfter: 1,
+    rawRows: rawCount, cleanRows: out.length, duplicates: exactDupes+formattingDupes
+  };
+
+  return {headers:norm, rows:out, log, quality, types, dateFormats};
+}
+const round=n=>Math.round(n*100)/100;
+
+/* ---------- charts ---------- */
+function svgEl(w,h){ const s=document.createElementNS("http://www.w3.org/2000/svg","svg"); s.setAttribute("viewBox",`0 0 ${w} ${h}`); s.setAttribute("width","100%"); s.setAttribute("height",h); return s; }
+function lineChart(data, label){
+  const w=520,h=220,pad={l:44,r:12,t:14,b:28};
+  const svg=svgEl(w,h);
+  const max=Math.max(...data.map(d=>d.v))||1;
+  const iw=w-pad.l-pad.r, ih=h-pad.t-pad.b;
+  for(let i=0;i<=3;i++){
+    const y=pad.t+ih*i/3; const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+    line.setAttribute("x1",pad.l); line.setAttribute("x2",w-pad.r); line.setAttribute("y1",y); line.setAttribute("y2",y);
+    line.setAttribute("class","axis"); svg.appendChild(line);
+    const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+    t.setAttribute("x",4); t.setAttribute("y",y+4); t.textContent=fmt(Math.round(max-(max*i/3)));
+    svg.appendChild(t);
+  }
+  const px=i=>pad.l+(data.length===1?iw/2:iw*i/(data.length-1));
+  const py=v=>pad.t+ih-(v/max)*ih;
+  const d=data.map((pt,i)=>`${i?"L":"M"}${px(i).toFixed(1)},${py(pt.v).toFixed(1)}`).join(" ");
+  const area=document.createElementNS("http://www.w3.org/2000/svg","path");
+  area.setAttribute("d",`${d} L${px(data.length-1).toFixed(1)},${pad.t+ih} L${px(0).toFixed(1)},${pad.t+ih} Z`);
+  area.setAttribute("fill","rgba(92,200,161,.12)"); svg.appendChild(area);
+  const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+  path.setAttribute("d",d); path.setAttribute("fill","none"); path.setAttribute("stroke","#5cc8a1"); path.setAttribute("stroke-width","2");
+  svg.appendChild(path);
+  data.forEach((pt,i)=>{
+    const c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+    c.setAttribute("cx",px(i)); c.setAttribute("cy",py(pt.v)); c.setAttribute("r",3); c.setAttribute("fill","#5cc8a1");
+    svg.appendChild(c);
+    if(i%Math.ceil(data.length/6)===0 || i===data.length-1){
+      const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+      t.setAttribute("x",Math.min(Math.max(px(i),pad.l+2),w-pad.r-26)); t.setAttribute("y",h-8); t.setAttribute("text-anchor",i===data.length-1?"end":"middle"); t.textContent=pt.k;
+      svg.appendChild(t);
+    }
+  });
+  return svg;
+}
+function barChart(data){
+  const w=520,h=220,pad={l:44,r:12,t:14,b:28};
+  const svg=svgEl(w,h);
+  const max=Math.max(...data.map(d=>d.v))||1;
+  const iw=w-pad.l-pad.r, ih=h-pad.t-pad.b;
+  const bw=iw/data.length*0.62;
+  data.forEach((pt,i)=>{
+    const x=pad.l+iw*i/data.length+(iw/data.length-bw)/2;
+    const bh=(pt.v/max)*ih;
+    const r=document.createElementNS("http://www.w3.org/2000/svg","rect");
+    r.setAttribute("x",x); r.setAttribute("y",pad.t+ih-bh); r.setAttribute("width",bw); r.setAttribute("height",bh);
+    r.setAttribute("rx",4); r.setAttribute("fill","#5b9bd5"); svg.appendChild(r);
+    const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+    t.setAttribute("x",x+bw/2); t.setAttribute("y",h-8); t.setAttribute("text-anchor","middle");
+    t.textContent=pt.k.length>12?pt.k.slice(0,11)+"…":pt.k; svg.appendChild(t);
+    const v=document.createElementNS("http://www.w3.org/2000/svg","text");
+    v.setAttribute("x",x+bw/2); v.setAttribute("y",pad.t+ih-bh-5); v.setAttribute("text-anchor","middle");
+    v.textContent=fmt(pt.v); svg.appendChild(v);
+  });
+  return svg;
+}
+const fmt=n=>n>=1000?Math.round(n).toLocaleString("en-US"):String(Math.round(n*100)/100);
+
+/* ---------- render ---------- */
+let current=null;
+function run(name, text){
+  const rows=parseCSV(text);
+  if(rows.length<2){ alert("That file has no data rows."); return; }
+  const headers=rows[0], body=rows.slice(1);
+  const res=clean(headers, body);
+  current={name, ...res};
+  render();
+}
+
+function render(){
+  const {headers, rows, log, quality, types, dateFormats, name}=current;
+  document.getElementById("out").classList.remove("hide");
+
+  const dateIdx=types.indexOf("date");
+  const numIdx=types.findIndex((t,i)=>t==="number" && i!==dateIdx);
+  const catIdx=types.findIndex((t,i)=>t==="text" && i!==numIdx);
+
+  const numVals=numIdx>=0?rows.map(r=>parseFloat(r[numIdx])).filter(v=>!isNaN(v)):[];
+  const total=numVals.reduce((a,b)=>a+b,0);
+  const kpis=[
+    {k:"rows kept", v:fmt(quality.cleanRows)},
+    {k:numIdx>=0?headers[numIdx].replace(/_/g," "):"value", v:numVals.length?fmt(total):"—"},
+    {k:"average", v:numVals.length?fmt(total/numVals.length):"—"},
+    {k:"columns", v:String(headers.length)}
+  ];
+  document.getElementById("kpis").innerHTML=kpis.map(k=>`<div class="kpi"><div class="v">${k.v}</div><div class="k">${k.k}</div></div>`).join("");
+
+  document.getElementById("log").innerHTML=log.length
+    ? log.map(l=>`<li><span class="n">${l.n}</span><span>${l.text}</span></li>`).join("")
+    : `<li><span class="n">0</span><span>nothing needed fixing in this file</span></li>`;
+
+  const pct=x=>Math.round(x*100)+"%";
+  const q=[
+    {k:"cells filled", b:quality.before, a:quality.after},
+    {k:"dates in one format", b:quality.isoBefore, a:quality.isoAfter},
+    {k:"unique records", b:quality.uniqBefore, a:quality.uniqAfter}
+  ];
+  document.getElementById("quality").innerHTML=q.map(r=>`
+    <div class="qrow"><span>${r.k}</span>
+      <span style="display:flex;gap:8px;align-items:center">
+        <span class="bar" style="flex:1"><span style="width:${Math.max(2,r.b*100)}%"></span></span>
+        <span class="bar b2" style="flex:1"><span style="width:${Math.max(2,r.a*100)}%"></span></span>
+      </span>
+      <span style="text-align:right">${pct(r.b)} → ${pct(r.a)}</span></div>`).join("");
+  document.getElementById("qnote").textContent="Left bar is the file as it arrived, right bar after cleaning.";
+
+  // monthly series
+  if(dateIdx>=0 && numIdx>=0){
+    const byMonth=new Map();
+    rows.forEach(r=>{
+      const d=r[dateIdx]; if(!d) return;
+      const k=d.slice(0,7);
+      const v=parseFloat(r[numIdx]); if(isNaN(v)) return;
+      byMonth.set(k,(byMonth.get(k)||0)+v);
+    });
+    const series=[...byMonth.entries()].sort().map(([k,v])=>({k,v}));
+    document.getElementById("chart1title").textContent=`${headers[numIdx].replace(/_/g," ")} by month`;
+    const c1=document.getElementById("chart1"); c1.innerHTML=""; c1.appendChild(lineChart(series));
+  } else {
+    document.getElementById("chart1").textContent="No date column found, so there is no monthly series.";
+  }
+
+  if(catIdx>=0 && numIdx>=0){
+    const byCat=new Map();
+    rows.forEach(r=>{ const k=r[catIdx]||"unknown"; const v=parseFloat(r[numIdx]); if(isNaN(v)) return; byCat.set(k,(byCat.get(k)||0)+v); });
+    const series=[...byCat.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>({k,v}));
+    document.getElementById("chart2title").textContent=`${headers[numIdx].replace(/_/g," ")} by ${headers[catIdx].replace(/_/g," ")}`;
+    const c2=document.getElementById("chart2"); c2.innerHTML=""; c2.appendChild(barChart(series));
+  } else {
+    document.getElementById("chart2").textContent="No category column found.";
+  }
+
+  const t=document.getElementById("table");
+  t.innerHTML=`<thead><tr>${headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.slice(0,12).map(r=>`<tr>${r.map(c=>`<td>${String(c??"")}</td>`).join("")}</tr>`).join("")}</tbody>`;
+}
+
+document.getElementById("download").addEventListener("click",()=>{
+  if(!current) return;
+  const blob=new Blob([toCSV(current.headers,current.rows)],{type:"text/csv"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=current.name.replace(/\.csv$/i,"")+"_clean.csv";
+  a.click();
+});
+
+document.getElementById("pick").addEventListener("click",()=>document.getElementById("file").click());
+document.getElementById("file").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>run(f.name,r.result); r.readAsText(f);
+});
+document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{
+  const s=SAMPLES[b.dataset.sample]; run(s.name,s.csv);
+}));
+["dragenter","dragover"].forEach(ev=>document.getElementById("drop").addEventListener(ev,e=>{e.preventDefault();e.currentTarget.classList.add("hot");}));
+["dragleave","drop"].forEach(ev=>document.getElementById("drop").addEventListener(ev,e=>{e.preventDefault();e.currentTarget.classList.remove("hot");}));
+document.getElementById("drop").addEventListener("drop",e=>{
+  const f=e.dataTransfer.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>run(f.name,r.result); r.readAsText(f);
+});
+
+/* self test: /index.html?selftest=1 writes a summary into the title for headless checks */
+const qs=new URLSearchParams(location.search);
+if(qs.get("sample") && SAMPLES[qs.get("sample")]){ const s=SAMPLES[qs.get("sample")]; run(s.name, s.csv); }
+if(location.search.includes("selftest")){
+  const out=[];
+  Object.entries(SAMPLES).forEach(([k,s])=>{
+    const rows=parseCSV(s.csv);
+    const res=clean(rows[0], rows.slice(1));
+    out.push(`${k}: raw=${rows.length-1} clean=${res.rows.length} types=${res.types.join(",")} | ` + res.log.map(l=>l.n+" "+l.text).join(" ; "));
+  });
+  document.title="SELFTEST "+out.join(" || ");
+  const pre=document.createElement("pre"); pre.id="selftest"; pre.textContent=out.join("\n"); document.body.appendChild(pre);
+}
+</script>
+</body>
+</html>
