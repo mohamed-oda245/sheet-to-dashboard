@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A worked data audit | the5vs</title>
+<meta name="description" content="A complete data audit produced from a deliberately messy sample spreadsheet: what was wrong with the file, what the numbers already say, and what the work would be.">
+<meta name="robots" content="index, follow">
+<style>
+  :root{
+    --bg:#0e1116; --panel:#151a21; --line:#232b36; --ink:#e8edf3; --dim:#93a0af;
+    --accent:#5cc8a1; --warn:#e0a458; --bad:#e06c6c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:900px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:28px;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--dim);margin:0 0 26px;max-width:64ch}
+  .drop{border:1px dashed var(--line);border-radius:14px;padding:26px;text-align:center;background:var(--panel)}
+  .drop.hot{border-color:var(--accent)}
+  .drop p{margin:0 0 14px;color:var(--dim)}
+  .btn{display:inline-block;border:1px solid var(--line);background:#1b222b;color:var(--ink);padding:9px 14px;border-radius:9px;cursor:pointer;font-size:14px;margin:4px 6px 0 0}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#0b1310;border-color:var(--accent);font-weight:600}
+  input[type=file]{display:none}
+  input[type=text]{background:#0f141a;border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 11px;font-size:14px;width:260px}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0 0}
+  #audit{background:#fff;color:#14181d;border-radius:14px;padding:34px 38px;margin-top:20px;line-height:1.6}
+  #audit h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:#68727d;margin:26px 0 10px;font-weight:700}
+  #audit h2:first-of-type{margin-top:0}
+  #audit .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #14181d;padding-bottom:14px;margin-bottom:8px;gap:20px}
+  #audit .head .who{font-size:22px;font-weight:700;letter-spacing:-.01em}
+  #audit .head .meta{font-size:12px;color:#68727d;text-align:right;white-space:nowrap;flex:0 0 auto;line-height:1.5}
+  #audit .lede{font-size:15px;color:#2b333c;margin:14px 0 0}
+  #audit ol,#audit ul{margin:0;padding-left:20px}
+  #audit li{margin:7px 0}
+  #audit .n{font-variant-numeric:tabular-nums;font-weight:700}
+  #audit .flag{color:#a33a3a;font-weight:700}
+  #audit .ok{color:#1f7a52;font-weight:700}
+  #audit .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:8px 0 0}
+  #audit .kpi{border:1px solid #dde3e9;border-radius:10px;padding:12px}
+  #audit .kpi .v{font-size:19px;font-weight:700}
+  #audit .kpi .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#68727d}
+  #audit .foot{margin-top:26px;border-top:1px solid #dde3e9;padding-top:12px;font-size:12px;color:#68727d}
+  .hide{display:none}
+  @media print{
+    body{background:#fff}
+    .wrap{padding:0;max-width:none}
+    h1,.sub,.drop,.bar,.footnote{display:none!important}
+    #audit{margin:0;padding:0;border-radius:0}
+  }
+
+  .sample-intro{max-width:900px;margin:0 auto;padding:40px 24px 0}
+  .sample-intro h1{font-size:28px;margin:0 0 10px;letter-spacing:-.01em}
+  .sample-intro p{color:var(--dim);margin:0 0 10px;max-width:64ch}
+  .sample-intro .kicker{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+  .cta{max-width:900px;margin:0 auto;padding:0 24px 80px}
+  .cta a{display:inline-block;background:var(--accent);color:#0b1310;font-weight:600;padding:11px 18px;border-radius:9px;text-decoration:none}
+  .cta p.note{color:var(--dim);font-size:13px;margin:16px 0 0;max-width:64ch}
+  @media print{.sample-intro,.cta{display:none}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="sample-intro">
+  <div class="kicker">Worked example</div>
+  <h1>A worked audit</h1>
+  <p>This is the audit page run on a deliberately messy sample file: 15 rows of ad spend, five columns, six planted problems. No client data is in it.</p>
+  <p>Send a spreadsheet and you get the same page back, built from your own numbers: what is broken, what the data already says, and the questions that decide the work.</p>
+</div>
+<div class="wrap">
+  <div id="audit">
+    <div class="head">
+      <div>
+        <div class="who">Data audit</div>
+        <div style="font-size:13px;color:#68727d;margin-top:4px">ad_spend.csv · 9 December 2026</div>
+      </div>
+      <div class="meta"><span style="white-space:nowrap">the5vs</span><br><span style="white-space:nowrap">the5vs@outlook.com</span></div>
+    </div>
+    <p class="lede">The file has 6 issues that change the numbers before anyone analyses them, and 1 row is not a unique record, 1 cell is blank. Below is what I found, what the data already says, and what I need from you to finish the job.</p>
+    <div class="kpis"><div class="kpi"><div class="v">15</div><div class="k">rows</div></div><div class="kpi"><div class="v">5</div><div class="k">columns</div></div><div class="kpi"><div class="v">99% → 100%</div><div class="k">cells complete</div></div><div class="kpi"><div class="v">1</div><div class="k">duplicate rows</div></div></div>
+
+    <h2>What is wrong with the file</h2>
+    <ol><li><span class="n">1</span> row repeats a record already in the file, written in a different date or number format, so a plain duplicate check misses it.</li><li>Dates arrive in <span class="n">2</span> formats: YYYY-MM-DD (11), DD/MM/YYYY (5).</li><li><span class="n">3</span> dates could be read either way round. I read the column as DD/MM/YYYY because the other rows settle it.</li><li><span class="n">13</span> numbers carry currency symbols, thousands separators or brackets, so a spreadsheet totals them as text until they are cleaned.</li><li><span class="n">1</span> blank cell: 1 in number columns and 0 in text columns.</li><li><span class="n">5</span> values spell the same category differently, for example <em>Google</em> and <em>google</em>, which splits the totals.</li></ol>
+
+    <h2>What the numbers already say</h2>
+    <ul><li><strong>spend</strong> totals <span class="n">16,113</span> across 15 rows, averaging <span class="n">1,074</span>.</li><li>The strongest month is <span class="n">2026-10</span> at <span class="n">7,062</span>. I am not comparing the last month with the first yet: <span class="n">2026-12</span> holds only 2 rows, so any drop would be the calendar, not the business.</li><li>The file covers <span class="n">2026-10-01</span> to <span class="n">2026-12-03</span>.</li><li><strong>channel</strong> is led by <em>Meta</em> at <span class="n">45%</span> of the total, across 3 values.</li></ul>
+
+    <h2>What I need from you</h2>
+    <ol><li>When <strong>clicks</strong> is blank (1 row), should the row be dropped, treated as zero, or left as unknown?</li><li>The spend column carries USD symbols. Is every row in USD, and should it be stored as a plain number from here on?</li><li>Is the date column DD/MM/YYYY throughout, or do some exports come from a system set to the other order?</li></ol>
+
+    <h2>What I would deliver</h2>
+    <ul>
+      <li>A cleaned copy of this file with every change listed, so the numbers can be checked line by line.</li>
+      <li>One page of what the data says and what it cannot tell you yet.</li>
+      <li>A dashboard on the numbers you actually look at, so the same figures do not need rebuilding each month.</li>
+    </ul>
+    <div class="foot">Prepared by Mohamed Ouda · the5vs · the5vs@outlook.com · Every figure above is computed from the file, nothing is estimated.</div></div>
+</div>
+<div class="cta">
+  <a href="../">Run the same check on your own file</a>
+  <p class="note">The sample file is invented. Everything above is what the tool actually produced from it, unedited.</p>
+</div>
+</body>
+</html>
