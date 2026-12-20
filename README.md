@@ -4,6 +4,8 @@ Drop a messy CSV, get a cleaned file and a dashboard, with a log of every change
 
 Open `index.html` in a browser. No install, no build step, no key, no upload: the file is read in the tab and nothing leaves it.
 
+There is no automated test suite and no CI here. The numbers below are checked by hand: `index.html?selftest=1` prints them for a person to read, and that is the only check this repo has.
+
 ## What it actually does
 
 Three sample files are built in, each broken in the ways real exports are broken. Load one and the page shows every step it took:
